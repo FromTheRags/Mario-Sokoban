@@ -72,6 +72,20 @@ void toggleFullscreen(App &app)
     present(app);
 }
 
+// SDL 3 is DPI aware: on a display scaled to 125 % or 150 %, a 680x544 pixel
+// window would look smaller than the SDL 1.2 version, which Windows enlarges.
+// Size the window for the display scale instead (the canvas is scaled by the
+// renderer). The pixel density is taken out so that macOS, whose window sizes
+// are already in points, keeps a 680x544 point window.
+void fitWindowToDisplayScale(App &app)
+{
+    if (app.fullscreen || (SDL_GetWindowFlags(app.window) & SDL_WINDOW_MAXIMIZED)) return;
+    const float density = SDL_GetWindowPixelDensity(app.window);
+    const float scale = density > 0.0f ? SDL_GetWindowDisplayScale(app.window) / density : 0.0f;
+    if (scale <= 0.0f) return;
+    SDL_SetWindowSize(app.window, static_cast<int>(kWidth * scale + 0.5f), static_cast<int>(kHeight * scale + 0.5f));
+}
+
 // Waits for the next game event (timeoutMs < 0: no timeout). Fullscreen keys,
 // resizes and redraw requests are handled here. Mouse coordinates are
 // converted to canvas coordinates. Returns false on timeout. A closed window
@@ -96,6 +110,11 @@ bool waitEvent(App &app, SDL_Event &event, int timeoutMs = -1)
                 continue;
             }
             break;
+        case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+            // Moved to a display with another scale.
+            fitWindowToDisplayScale(app);
+            present(app);
+            continue;
         case SDL_EVENT_WINDOW_EXPOSED:
         case SDL_EVENT_WINDOW_RESIZED:
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
@@ -474,6 +493,8 @@ int levelSelect(App &app)
         if (app.quit) return 0;
         if (event.type == SDL_EVENT_KEY_DOWN && event.key.key >= SDLK_1 && event.key.key <= SDLK_6)
             return static_cast<int>(event.key.key - SDLK_0);
+        if (event.type == SDL_EVENT_KEY_DOWN && event.key.key >= SDLK_KP_1 && event.key.key <= SDLK_KP_6)
+            return static_cast<int>(event.key.key - SDLK_KP_1) + 1;
         if (clickIn(event, 0, 0, 68, 68)) return 0;
         for (int level = 1; level <= kBuiltinLevels; ++level)
             if (clickIn(event, xs[level - 1], ys[level - 1], xs[level - 1] + 74, ys[level - 1] + 76)) return level;
@@ -876,7 +897,7 @@ int main(int argc, char *argv[])
         return 1;
     }
     App app;
-    app.window = SDL_CreateWindow("Mario Sokoban !", kWidth, kHeight, SDL_WINDOW_RESIZABLE);
+    app.window = SDL_CreateWindow("Mario Sokoban !", kWidth, kHeight, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
     app.renderer = app.window ? SDL_CreateRenderer(app.window, nullptr) : nullptr;
     app.texture = app.renderer ? SDL_CreateTexture(app.renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, kWidth, kHeight) : nullptr;
     app.canvas = SDL_CreateSurface(kWidth, kHeight, SDL_PIXELFORMAT_XRGB8888);
@@ -885,12 +906,17 @@ int main(int argc, char *argv[])
         SDL_Quit();
         return 1;
     }
-    SDL_SetTextureScaleMode(app.texture, SDL_SCALEMODE_NEAREST);
+    // Pixel-art scaling keeps the pixels sharp and even at non-integer scales
+    // (125 %, 150 %, fullscreen).
+    SDL_SetTextureScaleMode(app.texture, SDL_SCALEMODE_PIXELART);
     SDL_SetRenderLogicalPresentation(app.renderer, kWidth, kHeight, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     if (SDL_Surface *icon = SDL_LoadBMP("caisse.bmp")) {
         SDL_SetWindowIcon(app.window, icon);
         SDL_DestroySurface(icon);
     }
+    fitWindowToDisplayScale(app);
+    SDL_SetWindowPosition(app.window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    SDL_ShowWindow(app.window);
     if (fullscreen) toggleFullscreen(app);
     SDL_CreateDirectory("data");
     SDL_CreateDirectory("niveaux perso");
