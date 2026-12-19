@@ -3,11 +3,15 @@
 ; It packages the folder produced by the CMake build (build\package by
 ; default). Build the game in Release first, then from the repository root:
 ;   iscc installer\mario-sokoban.iss
-; Optional defines: /DAppVersion=1.6 /DSourceDir=<package folder> /DOutputDir=<folder>
+; Optional defines: /DAppVersion=1.6 /DSDLVersion=1.2.16 /DSourceDir=<package folder> /DOutputDir=<folder>
 ; The GitHub workflow passes the version taken from the release tag.
 
 #ifndef AppVersion
   #define AppVersion "1.6"
+#endif
+; SDL version bundled with the game (vendored in third_party/SDL-1.2).
+#ifndef SDLVersion
+  #define SDLVersion "1.2.16"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\build\package"
@@ -18,13 +22,15 @@
 #define AppName "Mario Sokoban"
 #define AppExe "mario-sokoban.exe"
 #define SetupName "setup_mario_sokoban"
+; Name of the Start menu and desktop shortcuts: game version and SDL version.
+#define ShortcutName AppName + " " + AppVersion + " (SDL " + SDLVersion + ")"
 
 [Setup]
 ; AppId identifies the application for upgrades and uninstall: keep it unchanged.
 AppId={{A66AE347-E198-419A-9B99-D93A970EA031}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion}
+AppVerName={#ShortcutName}
 AppPublisher=Rémi Fache
 ; Install for the current user only, without asking for administrator rights.
 ; {autopf} is then %LOCALAPPDATA%\Programs, a folder the user owns: the game
@@ -61,10 +67,16 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\niveaux perso\*,\data\*"
 ; Personal levels are user data: never overwrite or remove them on upgrade/uninstall.
 Source: "{#SourceDir}\niveaux perso\*"; DestDir: "{app}\niveaux perso"; Flags: onlyifdoesntexist uninsneveruninstall
 
+[InstallDelete]
+; Shortcuts of a previous version carry its version number in their name:
+; remove them so that an upgrade leaves only the new ones.
+Type: files; Name: "{group}\{#AppName}*.lnk"
+Type: files; Name: "{autodesktop}\{#AppName}*.lnk"
+
 [Icons]
-Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+Name: "{group}\{#ShortcutName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
 Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\{#ShortcutName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
